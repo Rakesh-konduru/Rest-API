@@ -1,0 +1,71 @@
+from flask import Flask, jsonify, request, abort
+
+app = Flask(__name__)
+
+# In-memory data store
+users = {
+    1: {"id": 1, "name": "Alice", "email": "alice@example.com"},
+    2: {"id": 2, "name": "Bob",   "email": "bob@example.com"}
+}
+# Next id helper
+next_id = max(users.keys()) + 1 if users else 1
+
+# Helper: validate user payload
+def validate_user_payload(data):
+    if not data:
+        return False, "Missing JSON payload"
+    if "name" not in data or not isinstance(data["name"], str) or not data["name"].strip():
+        return False, "Field 'name' required and must be a non-empty string"
+    if "email" not in data or not isinstance(data["email"], str) or "@" not in data["email"]:
+        return False, "Field 'email' required and must be a valid email string"
+    return True, None
+
+@app.route("/users", methods=["GET"])
+def get_users():
+    return jsonify(list(users.values())), 200
+
+@app.route("/users/<int:user_id>", methods=["GET"])
+def get_user(user_id):
+    user = users.get(user_id)
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    return jsonify(user), 200
+
+@app.route("/users", methods=["POST"])
+def create_user():
+    global next_id
+    data = request.get_json()
+    ok, err = validate_user_payload(data)
+    if not ok:
+        return jsonify({"error": err}), 400
+
+    # create user
+    user = {"id": next_id, "name": data["name"].strip(), "email": data["email"].strip()}
+    users[next_id] = user
+    next_id += 1
+    return jsonify(user), 201
+
+@app.route("/users/<int:user_id>", methods=["PUT"])
+def update_user(user_id):
+    data = request.get_json()
+    ok, err = validate_user_payload(data)
+    if not ok:
+        return jsonify({"error": err}), 400
+
+    if user_id not in users:
+        return jsonify({"error": "User not found"}), 404
+
+    users[user_id]["name"] = data["name"].strip()
+    users[user_id]["email"] = data["email"].strip()
+    return jsonify(users[user_id]), 200
+
+@app.route("/users/<int:user_id>", methods=["DELETE"])
+def delete_user(user_id):
+    if user_id not in users:
+        return jsonify({"error": "User not found"}), 404
+    users.pop(user_id)
+    return "", 204
+
+if __name__ == "__main__":
+    # debug True for development only
+    app.run(host="0.0.0.0", port=5000, debug=True)
